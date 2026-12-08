@@ -1,0 +1,85 @@
+import 'package:citas_barberia/logica/resultado_cita.dart';
+import 'package:citas_barberia/logica/servicio_agenda.dart';
+import 'package:citas_barberia/modelos/servicio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const corte = Servicio('Corte', 120, 30);
+const barba = Servicio('Barba', 80, 30);
+const ceja = Servicio('Ceja', 50, 15);
+
+int hora(int h, [int m = 0]) => h * 60 + m;
+
+void main() {
+  test('R1: agendar una cita valida la guarda en la agenda', () {
+    final agenda = ServicioAgenda();
+
+    final resultado = agenda.agendar('Luis', hora(11), [corte]);
+
+    expect(resultado, ResultadoCita.agendada);
+    expect(agenda.citas.length, 1);
+  });
+
+  test('R2: no se agenda sin nombre del cliente', () {
+    final agenda = ServicioAgenda();
+
+    final resultado = agenda.agendar('   ', hora(11), [corte]);
+
+    expect(resultado, ResultadoCita.nombreVacio);
+    expect(agenda.citas, isEmpty);
+  });
+
+  test('R2: no se agenda sin servicios', () {
+    final agenda = ServicioAgenda();
+
+    final resultado = agenda.agendar('Luis', hora(11), []);
+
+    expect(resultado, ResultadoCita.sinServicios);
+  });
+
+  test('R3: no se agenda antes de abrir', () {
+    final agenda = ServicioAgenda();
+
+    final resultado = agenda.agendar('Luis', hora(9), [corte]);
+
+    expect(resultado, ResultadoCita.fueraDeHorario);
+  });
+
+  test('R3: la cita no puede terminar despues del cierre', () {
+    final agenda = ServicioAgenda();
+
+    final resultado = agenda.agendar('Luis', hora(19, 45), [corte]);
+
+    expect(resultado, ResultadoCita.fueraDeHorario);
+  });
+
+  test('R4: dos citas no se pueden empalmar', () {
+    final agenda = ServicioAgenda();
+    agenda.agendar('Luis', hora(11), [corte]);
+
+    final resultado = agenda.agendar('Mario', hora(11, 15), [barba]);
+
+    expect(resultado, ResultadoCita.horarioOcupado);
+    expect(agenda.citas.length, 1);
+  });
+
+  test('R4: una cita puede empezar justo cuando termina otra', () {
+    final agenda = ServicioAgenda();
+    agenda.agendar('Luis', hora(11), [corte]);
+
+    final resultado = agenda.agendar('Mario', hora(11, 30), [barba]);
+
+    expect(resultado, ResultadoCita.agendada);
+  });
+
+  test('R5: el total es la suma de los servicios', () {
+    final agenda = ServicioAgenda();
+
+    expect(agenda.calcularTotal([corte, barba]), 200);
+  });
+
+  test('R6: con 3 servicios se descuenta el 10 por ciento', () {
+    final agenda = ServicioAgenda();
+
+    expect(agenda.calcularTotal([corte, barba, ceja]), 225);
+  });
+}

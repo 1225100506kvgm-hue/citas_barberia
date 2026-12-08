@@ -1,0 +1,20 @@
+import 'package:citas_barberia/logica/resultado_cita.dart';
+import 'package:citas_barberia/logica/servicio_agenda.dart';
+import 'package:citas_barberia/modelos/servicio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const corte = Servicio('Corte', 120, 30);
+const barba = Servicio('Barba', 80, 30);
+
+int hora(int h, [int m = 0]) => h * 60 + m;
+
+void main() {
+  test('R1: agendar una cita valida la guarda en la agenda', () {
+    final agenda = ServicioAgenda();
+
+    final resultado = agenda.agendar('Luis', hora(11), [corte]);
+
+    expect(resultado, ResultadoCita.agendada);
+    expect(agenda.citas.length, 1);
+  });
+}

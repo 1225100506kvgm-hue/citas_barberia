@@ -1,0 +1,24 @@
+import '../modelos/cita.dart';
+import '../modelos/servicio.dart';
+import 'resultado_cita.dart';
+
+class ServicioAgenda {
+  static const int apertura = 10 * 60;
+  static const int cierre = 20 * 60;
+
+  final List<Cita> citas = [];
+  int _siguienteId = 1;
+
+  ResultadoCita agendar(String cliente, int inicio, List<Servicio> servicios) {
+    if (cliente.trim().isEmpty) return ResultadoCita.nombreVacio;
+    if (servicios.isEmpty) return ResultadoCita.sinServicios;
+
+    citas.add(Cita(
+      id: _siguienteId++,
+      cliente: cliente,
+      inicio: inicio,
+      servicios: servicios,
+    ));
+    return ResultadoCita.agendada;
+  }
+}
