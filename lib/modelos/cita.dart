@@ -5,6 +5,7 @@ enum EstadoCita { pendiente, atendida }
 class Cita {
   final int id;
   final String cliente;
+  final DateTime fecha;
   final int inicio; // minutos desde las 00:00
   final List<Servicio> servicios;
   EstadoCita estado = EstadoCita.pendiente;
@@ -12,6 +13,7 @@ class Cita {
   Cita({
     required this.id,
     required this.cliente,
+    required this.fecha,
     required this.inicio,
     required this.servicios,
   });

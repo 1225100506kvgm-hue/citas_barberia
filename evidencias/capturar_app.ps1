@@ -6,8 +6,8 @@ if (-not $sdk) { Write-Host "No encontre el SDK de Android."; exit 1 }
 $adb = "$sdk\platform-tools\adb.exe"
 
 $pasos = @{
-  'image-18.png' = 'Agenda una o dos citas en la app'
-  'image-19.png' = 'Marca una cita como atendida para que se vea el corte del dia'
+  'image-18.png' = 'Entra como cliente, pon tu nombre, elige un servicio y deja a la vista el calendario y las horas'
+  'image-19.png' = 'Reserva la cita, regresa, entra como barbero y deja a la vista la lista de citas'
 }
 foreach ($archivo in 'image-18.png', 'image-19.png') {
   [void](Read-Host "$($pasos[$archivo]) y presiona ENTER")

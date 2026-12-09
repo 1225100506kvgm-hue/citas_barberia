@@ -19,13 +19,6 @@ class PantallaCliente extends StatefulWidget {
 }
 
 class _PantallaClienteState extends State<PantallaCliente> {
-  static const _catalogo = [
-    Servicio('Corte', 120, 30),
-    Servicio('Barba', 80, 30),
-    Servicio('Ceja', 50, 15),
-    Servicio('Tinte', 250, 60),
-  ];
-
   static const _iconos = {
     'Corte': Icons.content_cut,
     'Barba': Icons.face,
@@ -37,6 +30,7 @@ class _PantallaClienteState extends State<PantallaCliente> {
   final Set<Servicio> _elegidos = {};
   String? _cliente;
   int? _inicio;
+  DateTime _fecha = soloDia(DateTime.now());
   int _seccion = 0;
 
   int get _duracion => _elegidos.fold(0, (suma, s) => suma + s.duracion);
@@ -55,12 +49,11 @@ class _PantallaClienteState extends State<PantallaCliente> {
       );
   }
 
-  /// Solo para pintar los botones; la regla la valida el servicio.
-  bool _estaLibre(int inicio) {
-    final fin = inicio + (_duracion == 0 ? 15 : _duracion);
-    if (fin > ServicioAgenda.cierre) return false;
-    return !widget.agenda.citas.any((c) => inicio < c.fin && fin > c.inicio);
-  }
+  List<int> get _libres => widget.agenda.horasDisponibles(
+        _fecha,
+        _duracion == 0 ? 15 : _duracion,
+        ahora: DateTime.now(),
+      );
 
   void _entrar() {
     final nombre = _nombre.text.trim();
@@ -75,19 +68,26 @@ class _PantallaClienteState extends State<PantallaCliente> {
   void _alternar(Servicio servicio) {
     setState(() {
       if (!_elegidos.remove(servicio)) _elegidos.add(servicio);
-      if (_inicio != null && !_estaLibre(_inicio!)) _inicio = null;
+      if (!_libres.contains(_inicio)) _inicio = null;
     });
   }
 
   void _reservar() {
     final inicio = _inicio!;
-    final resultado =
-        widget.agenda.agendar(_cliente!, inicio, _elegidos.toList());
+    final resultado = widget.agenda.agendar(
+      _cliente!,
+      inicio,
+      _elegidos.toList(),
+      fecha: _fecha,
+      ahora: DateTime.now(),
+    );
     if (resultado != ResultadoCita.agendada) {
       _avisar(switch (resultado) {
         ResultadoCita.nombreVacio => 'Escribe tu nombre',
         ResultadoCita.sinServicios => 'Elige al menos un servicio',
-        ResultadoCita.fueraDeHorario => 'La barbería abre de 10:00 a 20:00',
+        ResultadoCita.fueraDeHorario => 'A esa hora está cerrado',
+        ResultadoCita.horarioCerrado => 'El barbero cerró ese horario',
+        ResultadoCita.fechaPasada => 'Esa hora ya pasó',
         _ => 'Ese horario ya está ocupado',
       });
       return;
@@ -97,7 +97,10 @@ class _PantallaClienteState extends State<PantallaCliente> {
       _inicio = null;
       _seccion = 1;
     });
-    _avisar('¡Listo! Te esperamos a las ${formatoHora(inicio)}');
+    _avisar(
+      '¡Listo! Te esperamos el ${formatoFecha(_fecha)} '
+      'a las ${formatoHora(inicio)}',
+    );
   }
 
   Future<void> _cancelar(Cita cita) async {
@@ -105,7 +108,10 @@ class _PantallaClienteState extends State<PantallaCliente> {
       context: context,
       builder: (dialogo) => AlertDialog(
         title: const Text('¿Cancelar tu cita?'),
-        content: Text('La cita de las ${formatoHora(cita.inicio)}'),
+        content: Text(
+          'La cita del ${formatoFecha(cita.fecha)} '
+          'a las ${formatoHora(cita.inicio)}',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogo, false),
@@ -121,8 +127,8 @@ class _PantallaClienteState extends State<PantallaCliente> {
     if (seguro != true || !mounted) return;
 
     final hoy = DateTime.now();
-    final resultado =
-        widget.agenda.cancelar(cita.id, hoy.hour * 60 + hoy.minute);
+    final resultado = widget.agenda
+        .cancelar(cita.id, hoy.hour * 60 + hoy.minute, hoy: hoy);
     setState(() {});
     _avisar(switch (resultado) {
       ResultadoCancelacion.cancelada => 'Cita cancelada',
@@ -204,16 +210,20 @@ class _PantallaClienteState extends State<PantallaCliente> {
       );
 
   Widget _reserva() {
+    final libres = _libres;
+    final hoy = soloDia(DateTime.now());
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         _titulo('Elige tu servicio'),
+        if (widget.agenda.catalogo.isEmpty)
+          const Text('Por ahora no hay servicios disponibles'),
         LayoutBuilder(
           builder: (context, limites) => Wrap(
             spacing: 12,
             runSpacing: 12,
             children: [
-              for (final s in _catalogo)
+              for (final s in widget.agenda.catalogo)
                 SizedBox(
                   width: (limites.maxWidth - 12) / 2,
                   child: _tarjetaServicio(s),
@@ -222,14 +232,31 @@ class _PantallaClienteState extends State<PantallaCliente> {
           ),
         ),
         const SizedBox(height: 24),
-        _titulo('Elige la hora'),
+        _titulo('Elige el día'),
+        Container(
+          decoration: cajaOscura(),
+          child: CalendarDatePicker(
+            initialDate: _fecha,
+            firstDate: hoy,
+            lastDate: hoy.add(const Duration(days: 90)),
+            onDateChanged: (fecha) => setState(() {
+              _fecha = soloDia(fecha);
+              _inicio = null;
+            }),
+          ),
+        ),
+        const SizedBox(height: 24),
+        _titulo('Elige la hora · ${formatoFecha(_fecha)}'),
+        if (libres.isEmpty)
+          const Text(
+            'No hay horas libres ese día, elige otro',
+            style: TextStyle(color: textoSuave),
+          ),
         Wrap(
           spacing: 8,
           runSpacing: 4,
           children: [
-            for (var m = ServicioAgenda.apertura;
-                m < ServicioAgenda.cierre;
-                m += 30)
+            for (final m in libres)
               ChoiceChip(
                 label: Text(formatoHora(m)),
                 showCheckmark: false,
@@ -238,9 +265,7 @@ class _PantallaClienteState extends State<PantallaCliente> {
                   color: _inicio == m ? Colors.black : null,
                 ),
                 selected: _inicio == m,
-                onSelected: _estaLibre(m)
-                    ? (_) => setState(() => _inicio = m)
-                    : null,
+                onSelected: (_) => setState(() => _inicio = m),
               ),
           ],
         ),
@@ -261,7 +286,11 @@ class _PantallaClienteState extends State<PantallaCliente> {
           children: [
             Row(
               children: [
-                Icon(_iconos[servicio.nombre], color: dorado, size: 30),
+                Icon(
+                  _iconos[servicio.nombre] ?? Icons.spa,
+                  color: dorado,
+                  size: 30,
+                ),
                 const Spacer(),
                 Icon(
                   elegido ? Icons.check_circle : Icons.circle_outlined,
@@ -313,7 +342,8 @@ class _PantallaClienteState extends State<PantallaCliente> {
                   _elegidos.length >= 3
                       ? '$_duracion min · 10% de descuento'
                       : listo
-                          ? '$_duracion min · ${formatoHora(_inicio!)}'
+                          ? '$_duracion min · ${formatoFecha(_fecha)} '
+                              '${formatoHora(_inicio!)}'
                           : 'Elige servicio y hora',
                   style: const TextStyle(color: textoSuave),
                 ),
@@ -333,7 +363,10 @@ class _PantallaClienteState extends State<PantallaCliente> {
     final mias = widget.agenda.citas
         .where((c) => c.cliente.toLowerCase() == _cliente!.toLowerCase())
         .toList()
-      ..sort((a, b) => a.inicio.compareTo(b.inicio));
+      ..sort((a, b) {
+        final porFecha = a.fecha.compareTo(b.fecha);
+        return porFecha != 0 ? porFecha : a.inicio.compareTo(b.inicio);
+      });
 
     if (mias.isEmpty) {
       return const Center(
@@ -372,6 +405,7 @@ class _PantallaClienteState extends State<PantallaCliente> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Text(formatoFecha(cita.fecha)),
                       Text(cita.servicios.map((s) => s.nombre).join(', ')),
                       Text(
                         '\$${widget.agenda.calcularTotal(cita.servicios)}',

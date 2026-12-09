@@ -4,4 +4,6 @@ enum ResultadoCita {
   sinServicios,
   fueraDeHorario,
   horarioOcupado,
+  horarioCerrado,
+  fechaPasada,
 }
